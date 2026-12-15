@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="日本語">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <title>Cartes japonais</title>
+  <link rel="stylesheet" href="style.css?v=6">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" class="logo">
+      <div>
+        <h1 lang="ja">日本語カード</h1>
+        <p class="subtitle">Cartes de japonais</p>
+        <button type="button" class="phon" id="phon-status" hidden></button>
+      </div>
+    </div>
+    <div class="streak" id="streak-badge" title="Jours d'affilée">
+      <span class="streak-num" id="streak-num">0</span>
+      <span class="streak-label">jours</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- ======================= RÉVISER ======================= -->
+    <section id="view-review" class="view active">
+
+      <div id="home">
+        <div class="panel today">
+          <p class="eyebrow" lang="ja">今日</p>
+          <p class="today-count"><span id="due-count">0</span></p>
+          <p class="today-label" id="due-label">carte à réviser aujourd'hui</p>
+        </div>
+
+        <div class="panel">
+          <label>Thème
+            <select id="theme-select"></select>
+          </label>
+
+          <p class="field-label">Mode</p>
+          <div class="segmented" id="mode-select" role="radiogroup">
+            <button type="button" data-mode="classique" class="on" role="radio" aria-checked="true">
+              <b>Classique</b><small>japonais → français</small></button>
+            <button type="button" data-mode="inverse" role="radio" aria-checked="false">
+              <b>Inverse</b><small>français → japonais</small></button>
+            <button type="button" data-mode="situation" role="radio" aria-checked="false">
+              <b>Situation</b><small>que dis-tu ?</small></button>
+          </div>
+
+          <button type="button" class="primary big" id="start-btn">Commencer</button>
+          <button type="button" class="ghost" id="practice-btn">Entraînement libre (sans changer le planning)</button>
+          <p class="small center" id="home-note"></p>
+        </div>
+      </div>
+
+      <div id="session" hidden>
+        <div class="session-bar">
+          <button type="button" class="link" id="quit-btn">✕ Arrêter</button>
+          <div class="progress"><div id="progress-fill"></div></div>
+          <span id="progress-text" class="small"></span>
+        </div>
+
+        <div class="flip" id="flip">
+          <div class="flip-inner">
+            <div class="face front" id="front"></div>
+            <div class="face back" id="back"></div>
+          </div>
+        </div>
+
+        <div id="answer-zone" hidden>
+          <label>Ta réponse (clavier japonais + micro 🎤)
+            <textarea id="answer" lang="ja" rows="2" placeholder="Touche ici, puis le micro"></textarea>
+          </label>
+          <div class="buttons">
+            <button type="button" class="primary" id="check-btn">Vérifier</button>
+            <button type="button" id="reveal-btn">Voir la réponse</button>
+            <button type="button" class="link" id="hint-btn">Indice</button>
+          </div>
+        </div>
+
+        <button type="button" class="primary big" id="flip-btn" hidden>Retourner la carte</button>
+
+        <div id="verdict" class="verdict" hidden></div>
+
+        <div id="grade-zone" hidden>
+          <p class="small center">Tu savais ? C'est toi qui décides.</p>
+          <div class="grades">
+            <button type="button" class="grade rate" data-grade="rate">Raté<small>demain</small></button>
+            <button type="button" class="grade difficile" data-grade="difficile">Difficile<small id="int-difficile"></small></button>
+            <button type="button" class="grade facile" data-grade="facile">Facile<small id="int-facile"></small></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="done" class="panel center" hidden>
+        <p class="eyebrow" lang="ja">お疲れさま</p>
+        <h2>Séance terminée</h2>
+        <p id="done-text"></p>
+        <button type="button" class="primary big" id="done-btn">Retour</button>
+      </div>
+    </section>
+
+    <!-- ======================= CARTES ======================= -->
+    <section id="view-cards" class="view">
+      <form id="card-form" class="panel" autocomplete="off" hidden>
+        <h2 id="form-title">Nouvelle carte</h2>
+        <label>Japonais (mot ou phrase)
+          <span class="with-btn">
+            <textarea id="f-jp" lang="ja" rows="2" placeholder="例：駅はどこですか" required></textarea>
+            <button type="button" class="icon-btn" id="f-speak" aria-label="Écouter">🔊</button>
+          </span>
+        </label>
+        <label><span class="row-label">Rōmaji <button type="button" class="link" id="redo-romaji">↻ recalculer</button></span>
+          <input id="f-romaji" type="text" placeholder="rempli automatiquement">
+        </label>
+        <label><span class="row-label">Traduction <button type="button" class="link" id="redo-fr">↻ retraduire</button></span>
+          <input id="f-fr" type="text" placeholder="remplie automatiquement, ou à la main">
+        </label>
+        <label>Thème
+          <input id="f-theme" type="text" list="theme-list" placeholder="ex. Salutations, Nourriture, École…">
+          <datalist id="theme-list"></datalist>
+        </label>
+        <label>Situation (facultatif, pour le quiz)
+          <textarea id="f-situation" rows="2" placeholder="ex. 20 h, tu croises ta voisine"></textarea>
+        </label>
+        <p id="form-status" class="status"></p>
+        <div class="buttons">
+          <button type="submit" class="primary" id="save-btn">Ajouter</button>
+          <button type="button" id="cancel-btn">Annuler</button>
+          <button type="button" class="danger" id="delete-btn" hidden>Supprimer</button>
+        </div>
+      </form>
+
+      <div class="cards-toolbar">
+        <button type="button" class="primary" id="new-card-btn">+ Nouvelle carte</button>
+        <input id="search" type="search" placeholder="Chercher…">
+      </div>
+      <div class="chips" id="theme-chips"></div>
+      <ul id="card-list" class="card-list"></ul>
+    </section>
+
+    <!-- ======================= MUSIQUE ======================= -->
+    <section id="view-music" class="view">
+      <div id="music-home">
+        <div class="cards-toolbar">
+          <button type="button" class="primary" id="new-song-btn">+ Nouvelle chanson</button>
+        </div>
+        <ul id="song-list" class="song-list"></ul>
+      </div>
+
+      <form id="song-form" class="panel" autocomplete="off" hidden>
+        <h2 id="song-form-title">Nouvelle chanson</h2>
+        <label>Titre
+          <input id="s-title" type="text" required placeholder="ex. 上を向いて歩こう">
+        </label>
+        <label>Artiste
+          <input id="s-artist" type="text" placeholder="ex. 坂本九">
+        </label>
+        <label>Lien pour l'écouter (YouTube ou Spotify)
+          <input id="s-link" type="text" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" spellcheck="false" autocapitalize="off">
+        </label>
+        <label>Paroles japonaises (colle-les ici, une ligne par vers)
+          <textarea id="s-lyrics" lang="ja" rows="10" placeholder="Colle les paroles…"></textarea>
+        </label>
+        <p class="small">Le rōmaji est calculé pour chaque ligne. La traduction se fait avec DeepL si ta clé est réglée, sinon tu la tapes ligne par ligne. Si tu modifies les paroles, les lignes inchangées gardent leur rōmaji et leur traduction.</p>
+        <p id="song-form-status" class="status"></p>
+        <div class="buttons">
+          <button type="submit" class="primary" id="song-save-btn">Enregistrer</button>
+          <button type="button" id="song-cancel-btn">Annuler</button>
+          <button type="button" class="danger" id="song-delete-btn" hidden>Supprimer</button>
+        </div>
+      </form>
+
+      <div id="song-view" hidden>
+        <div class="session-bar">
+          <button type="button" class="link" id="song-back">← Chansons</button>
+        </div>
+        <div class="panel song-head">
+          <p class="eyebrow" lang="ja">曲</p>
+          <h2 id="sv-title" lang="ja"></h2>
+          <p class="small" id="sv-artist"></p>
+          <div class="buttons center-buttons">
+            <a id="sv-link" class="button-like listen" target="_blank" rel="noopener" hidden>▶ Écouter</a>
+            <button type="button" id="sv-edit">Modifier</button>
+            <button type="button" id="sv-translate" hidden>Traduire les lignes</button>
+          </div>
+          <p id="sv-status" class="status"></p>
+          <p class="small">Touche un mot pour en faire une carte. Le bouton ＋ crée une carte avec toute la ligne.</p>
+        </div>
+        <ol id="lyrics" class="lyrics"></ol>
+      </div>
+    </section>
+
+    <!-- ======================= PROGRÈS ======================= -->
+    <section id="view-progress" class="view">
+      <div class="panel">
+        <div class="stats-row">
+          <div><span class="stat" id="p-streak">0</span><span class="small">jours d'affilée</span></div>
+          <div><span class="stat" id="p-best">0</span><span class="small">record</span></div>
+          <div><span class="stat" id="p-total">0</span><span class="small">cartes</span></div>
+        </div>
+        <p class="field-label">4 dernières semaines</p>
+        <div class="calendar" id="calendar"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Où j'en suis</h2>
+        <div class="dist" id="dist"></div>
+        <ul class="legend" id="legend"></ul>
+      </div>
+
+      <div class="panel">
+        <h2>Par thème</h2>
+        <table class="themes-table" id="themes-table"></table>
+      </div>
+
+      <div class="panel">
+        <h2>Cartes qui posent problème</h2>
+        <ul class="card-list compact" id="problem-list"></ul>
+      </div>
+    </section>
+
+    <!-- ======================= RÉGLAGES ======================= -->
+    <section id="view-settings" class="view">
+      <form id="settings-form" class="panel" autocomplete="off">
+        <h2>Traduction automatique (DeepL)</h2>
+        <p class="small">Facultatif : sans clé, l'appli marche normalement et tu tapes la traduction toi-même.</p>
+        <label>Clé API DeepL Free
+          <input id="s-key" type="password" placeholder="xxxxxxxx-xxxx-…:fx" spellcheck="false" autocapitalize="off">
+        </label>
+        <label class="check"><input type="checkbox" id="s-show"> Afficher la clé</label>
+        <label>Adresse du relais (Cloudflare Worker)
+          <input id="s-relay" type="text" inputmode="url" placeholder="https://deepl-relais.ton-nom.workers.dev" spellcheck="false" autocapitalize="off">
+        </label>
+        <p class="small">La clé reste sur ce téléphone. Elle n'est envoyée au relais qu'au moment de traduire.</p>
+        <div class="buttons">
+          <button type="submit" class="primary">Enregistrer</button>
+          <button type="button" id="test-relay">Tester</button>
+        </div>
+        <p id="settings-status" class="status"></p>
+      </form>
+
+      <div class="panel">
+        <h2>Sauvegarde</h2>
+        <p class="small">Tes cartes sont stockées uniquement dans l'appli. Exporte-les de temps en temps.</p>
+        <div class="buttons">
+          <button type="button" id="export-btn">Exporter mes cartes</button>
+          <label class="button-like">Importer<input type="file" id="import-file" accept="application/json,.json" hidden></label>
+        </div>
+        <p id="backup-status" class="status"></p>
+      </div>
+
+      <div class="panel">
+        <h2>Japonais</h2>
+        <p class="small">Dictionnaire (rōmaji, vérification) : <span id="engine-status">chargement…</span></p>
+        <p class="small">Voix : <span id="voice-status">—</span></p>
+        <button type="button" id="voice-test">🔊 Tester la voix</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button data-view="review" class="active"><span lang="ja">復</span>Réviser</button>
+    <button data-view="cards"><span lang="ja">札</span>Cartes</button>
+    <button data-view="music"><span lang="ja">曲</span>Musique</button>
+    <button data-view="progress"><span lang="ja">進</span>Progrès</button>
+    <button data-view="settings"><span lang="ja">設</span>Réglages</button>
+  </nav>
+
+  <!-- Feuille « créer une carte » depuis une chanson -->
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+  <form id="sheet" class="sheet" autocomplete="off" hidden>
+    <div class="sheet-grip"></div>
+    <h2 id="sheet-title">Nouvelle carte</h2>
+    <div class="chips" id="sheet-forms"></div>
+    <label>Japonais
+      <span class="with-btn">
+        <input id="sh-jp" type="text" lang="ja" required>
+        <button type="button" class="icon-btn" id="sh-speak" aria-label="Écouter">🔊</button>
+      </span>
+    </label>
+    <label><span class="row-label">Rōmaji <button type="button" class="link" id="sh-redo-romaji">↻ recalculer</button></span>
+      <input id="sh-romaji" type="text">
+    </label>
+    <label><span class="row-label">Traduction <button type="button" class="link" id="sh-redo-fr">↻ retraduire</button></span>
+      <input id="sh-fr" type="text" placeholder="remplie automatiquement, ou à la main">
+    </label>
+    <label>Thème
+      <input id="sh-theme" type="text">
+    </label>
+    <p id="sheet-status" class="status"></p>
+    <div class="buttons">
+      <button type="submit" class="primary" id="sh-save">Créer la carte</button>
+      <button type="button" id="sh-cancel">Annuler</button>
+    </div>
+  </form>
+
+  <div id="petals" aria-hidden="true"></div>
+  <div id="toast" role="status"></div>
+
+  <!-- Le dictionnaire japonais est chargé en arrière-plan par jp-worker.js (aucun script externe ici). -->
+  <script src="jp.js?v=6"></script>
+  <script src="srs.js?v=6"></script>
+  <script src="app.js?v=6"></script>
+  <script src="music.js?v=6"></script>
+</body>
+</html>
