@@ -12,7 +12,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Cartes japonais</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <header class="top">
@@ -239,7 +239,7 @@
         </label>
         <label class="check"><input type="checkbox" id="s-show"> Afficher la clé</label>
         <label>Adresse du relais (Cloudflare Worker)
-          <input id="s-relay" type="url" placeholder="https://deepl-relais.ton-nom.workers.dev" spellcheck="false" autocapitalize="off">
+          <input id="s-relay" type="text" inputmode="url" placeholder="https://deepl-relais.ton-nom.workers.dev" spellcheck="false" autocapitalize="off">
         </label>
         <p class="small">La clé reste sur ce téléphone. Elle n'est envoyée au relais qu'au moment de traduire.</p>
         <div class="buttons">
@@ -308,9 +308,9 @@
   <div id="toast" role="status"></div>
 
   <!-- Le dictionnaire japonais est chargé en arrière-plan par jp-worker.js (aucun script externe ici). -->
-  <script src="jp.js?v=4"></script>
-  <script src="srs.js?v=4"></script>
-  <script src="app.js?v=4"></script>
-  <script src="music.js?v=4"></script>
+  <script src="jp.js?v=5"></script>
+  <script src="srs.js?v=5"></script>
+  <script src="app.js?v=5"></script>
+  <script src="music.js?v=5"></script>
 </body>
 </html>

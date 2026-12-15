@@ -1,6 +1,6 @@
 // Garde l'appli et le dictionnaire japonais en cache pour fonctionner hors connexion,
 // sans jamais laisser la page blanche quand la connexion est lente.
-const APP_CACHE = "app-v5";
+const APP_CACHE = "app-v6";
 const LIB_CACHE = "libs-v1";
 const NETWORK_TIMEOUT_MS = 3000; // connexion lente : on sert la copie en cache au lieu d'attendre
 const APP_FILES = [

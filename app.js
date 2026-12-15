@@ -30,6 +30,8 @@ if (!Array.isArray(cards)) {
 }
 let stats = load(KEYS.stats, { streak: 0, best: 0, lastDay: null, days: [] });
 let settings = load(KEYS.settings, { key: "", relay: "" });
+// Relecture tolérante (espaces collés par erreur…) ; ce qui est stocké n'est pas modifié ici.
+settings = { key: cleanKey(settings && settings.key), relay: cleanRelay(settings && settings.relay) };
 let prefs = load(KEYS.prefs, { theme: "", mode: "classique" });
 
 let songs = load(KEYS.songs, []);
@@ -434,7 +436,7 @@ function openForm(id = null) {
   $("form-title").textContent = c ? "Modifier la carte" : "Nouvelle carte";
   $("save-btn").textContent = c ? "Enregistrer" : "Ajouter";
   $("delete-btn").hidden = !c;
-  setStatus(formStatus, c ? "" : settings.key ? "" : "Astuce : sans clé DeepL, tape la traduction toi-même.");
+  setStatus(formStatus, c ? "" : deeplReady() ? "" : "Astuce : sans DeepL réglé, tape la traduction toi-même.");
   $("card-form").hidden = false;
   $("new-card-btn").hidden = true;
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -460,10 +462,32 @@ async function fillRomaji() {
   }
 }
 
+/* ---------- Réglages DeepL : nettoyage et diagnostic ---------- */
+/** Nettoie une clé collée (espaces, retours à la ligne, caractères invisibles, préfixe « DeepL-Auth-Key »). */
+function cleanKey(v) {
+  return (v || "").replace(/[\s​-‍﻿]+/g, "").replace(/^DeepL-Auth-Key/i, "");
+}
+/** Nettoie l'adresse du relais : ajoute https:// si besoin, retire « /translate » et les / de fin. */
+function cleanRelay(v) {
+  let r = (v || "").trim().replace(/[​-‍﻿]/g, "");
+  if (!r) return "";
+  if (!/^https?:\/\//i.test(r)) r = "https://" + r;
+  return r.replace(/\/translate\/?$/i, "").replace(/\/+$/, "");
+}
+/** Ce qui empêche la traduction, en clair ; "" si tout est prêt. */
+function deeplProblem(s = settings) {
+  if (!s.key) return "clé DeepL manquante (Réglages)";
+  if (!s.relay) return "adresse du relais manquante : DeepL ne peut pas être appelé sans le relais Cloudflare (Réglages)";
+  try { new URL(s.relay); } catch { return "adresse du relais invalide (Réglages)"; }
+  return "";
+}
+const deeplReady = () => !deeplProblem();
+
 async function translate(text) {
-  if (!settings.key || !settings.relay) throw new Error("pas de clé DeepL (voir Réglages)");
+  const problem = deeplProblem();
+  if (problem) throw new Error(problem);
   if (!navigator.onLine) throw new Error("hors connexion");
-  const res = await fetch(settings.relay.replace(/\/+$/, "") + "/translate", {
+  const res = await fetch(settings.relay + "/translate", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-DeepL-Key": settings.key },
     body: JSON.stringify({ text }),
@@ -475,11 +499,12 @@ async function translate(text) {
 
 /** Traduit plusieurs lignes en une seule demande (paroles de chansons). */
 async function translateMany(texts) {
-  if (!settings.key || !settings.relay) throw new Error("pas de clé DeepL (voir Réglages)");
+  const problem = deeplProblem();
+  if (problem) throw new Error(problem);
   if (!navigator.onLine) throw new Error("hors connexion");
   const out = [];
   for (let i = 0; i < texts.length; i += 40) {
-    const res = await fetch(settings.relay.replace(/\/+$/, "") + "/translate", {
+    const res = await fetch(settings.relay + "/translate", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-DeepL-Key": settings.key },
       body: JSON.stringify({ texts: texts.slice(i, i + 40) }),
@@ -495,8 +520,8 @@ async function translateMany(texts) {
 async function fillTranslation(manual) {
   const text = fJp.value.trim();
   if (!text) return;
-  if (!settings.key || !settings.relay) {
-    if (manual) setStatus(formStatus, "Ajoute ta clé DeepL dans Réglages, ou tape la traduction.", true);
+  if (!deeplReady()) {
+    if (manual) setStatus(formStatus, `Traduction automatique impossible : ${deeplProblem()}. Tu peux la taper.`, true);
     return;
   }
   const id = ++frRequest;
@@ -623,22 +648,36 @@ sRelay.value = settings.relay;
 $("s-show").addEventListener("change", (e) => { sKey.type = e.target.checked ? "text" : "password"; });
 
 function readSettings() {
-  settings = { key: sKey.value.trim(), relay: sRelay.value.trim().replace(/\/+$/, "") };
+  settings = { key: cleanKey(sKey.value), relay: cleanRelay(sRelay.value) };
   store(KEYS.settings, settings);
+  // On réaffiche les valeurs nettoyées, pour que tu voies exactement ce qui est enregistré.
+  sKey.value = settings.key;
+  sRelay.value = settings.relay;
+}
+function settingsSummary() {
+  const problem = deeplProblem();
+  if (!problem) return ["Enregistré sur ce téléphone. Touche « Tester » pour vérifier.", false];
+  if (!settings.key && !settings.relay) return ["Enregistré (vide) : l'appli marche sans traduction automatique.", false];
+  return [`Enregistré, mais la traduction ne marchera pas encore : ${problem}.`, true];
 }
 $("settings-form").addEventListener("submit", (e) => {
   e.preventDefault();
   readSettings();
-  setStatus(settingsStatus, "Enregistré sur ce téléphone.");
+  setStatus(settingsStatus, ...settingsSummary());
 });
 $("test-relay").addEventListener("click", async () => {
   readSettings();
+  const problem = deeplProblem();
+  if (problem) { setStatus(settingsStatus, "Test impossible : " + problem + ".", true); return; }
   setStatus(settingsStatus, "Test en cours…");
   try {
     const fr = await translate("おはようございます");
     setStatus(settingsStatus, `Ça marche : おはようございます → « ${fr} »`);
   } catch (e) {
-    setStatus(settingsStatus, "Échec : " + e.message, true);
+    const msg = e instanceof TypeError
+      ? "relais injoignable. Vérifie l'adresse du relais et ta connexion (ouvre l'adresse dans Safari : elle doit afficher « Relais DeepL opérationnel »)."
+      : e.message;
+    setStatus(settingsStatus, "Échec : " + msg, true);
   }
 });
 

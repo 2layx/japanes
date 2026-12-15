@@ -136,7 +136,7 @@ function renderSong() {
   const a = $("sv-link");
   a.hidden = !/^https?:\/\//i.test(s.link || "");
   if (!a.hidden) { a.href = s.link; a.textContent = linkLabel(s.link); }
-  $("sv-translate").hidden = !(settings.key && settings.relay && s.lines.some((l) => l.jp && !l.fr));
+  $("sv-translate").hidden = !(deeplReady() && s.lines.some((l) => l.jp && !l.fr));
   $("lyrics").replaceChildren(...s.lines.map((line, i) => lineItem(s, line, i)));
 }
 
@@ -220,8 +220,8 @@ async function translateSong(song, manual) {
   if (!song) return;
   const todo = song.lines.filter((l) => l.jp && !l.fr);
   if (!todo.length) { if (manual) setStatus($("sv-status"), "Toutes les lignes sont traduites."); return; }
-  if (!settings.key || !settings.relay) {
-    if (manual) setStatus($("sv-status"), "Ajoute ta clé DeepL dans Réglages, ou utilise ✎ pour traduire à la main.", true);
+  if (!deeplReady()) {
+    if (manual) setStatus($("sv-status"), `Traduction automatique impossible : ${deeplProblem()}. Utilise ✎ pour traduire à la main.`, true);
     return;
   }
   setStatus($("sv-status"), `Traduction de ${plural(todo.length, "ligne", "lignes")}…`);
@@ -287,9 +287,9 @@ async function sheetRomaji() {
 async function sheetTranslate(manual) {
   const text = shJp.value.trim();
   if (!text) return;
-  if (!settings.key || !settings.relay) {
-    shFr.placeholder = "à taper toi-même (pas de clé DeepL)";
-    if (manual) toast("Ajoute ta clé DeepL dans Réglages, ou tape la traduction.");
+  if (!deeplReady()) {
+    shFr.placeholder = "à taper toi-même (DeepL pas réglé)";
+    if (manual) toast(`Traduction automatique impossible : ${deeplProblem()}.`);
     return;
   }
   const id = ++shReq;
