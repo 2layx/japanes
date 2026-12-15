@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#ffffff"/>
+  <g transform="translate(0 -14)">
+    <!-- kasagi : poutre du haut, extrémités relevées -->
+    <path d="M48 112 Q256 160 464 112 L454 158 Q256 196 58 158 Z" fill="#bc002d"/>
+    <!-- shimaki : seconde poutre -->
+    <rect x="96" y="170" width="320" height="26" fill="#bc002d"/>
+    <!-- gakuzuka : montant central -->
+    <rect x="238" y="192" width="36" height="66" fill="#bc002d"/>
+    <!-- nuki : traverse -->
+    <rect x="80" y="252" width="352" height="34" fill="#bc002d"/>
+    <!-- piliers légèrement inclinés -->
+    <path d="M150 190 H192 L188 438 H138 Z" fill="#bc002d"/>
+    <path d="M320 190 H362 L374 438 H324 Z" fill="#bc002d"/>
+    <!-- socles noirs -->
+    <rect x="128" y="424" width="70" height="26" rx="3" fill="#141414"/>
+    <rect x="314" y="424" width="70" height="26" rx="3" fill="#141414"/>
+  </g>
+</svg>
