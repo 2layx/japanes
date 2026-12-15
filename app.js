@@ -727,10 +727,28 @@ if (window.speechSynthesis) speechSynthesis.addEventListener?.("voiceschanged", 
    ===================================================================== */
 renderHome();
 updateVoiceStatus();
-Jp.init().then(
-  () => { $("engine-status").textContent = "prêt ✓"; },
-  (e) => { $("engine-status").textContent = "indisponible (" + e.message + "). Rōmaji et vérification à faire à la main."; }
-);
+// Phonétique : chargée en arrière-plan, l'interface est déjà utilisable.
+let phonHideTimer;
+Jp.onState((state, error) => {
+  const pill = $("phon-status");
+  clearTimeout(phonHideTimer);
+  pill.className = "phon " + state;
+  pill.hidden = state === "idle";
+  if (state === "loading") {
+    pill.textContent = "Chargement de la phonétique…";
+    $("engine-status").textContent = "chargement en arrière-plan…";
+  } else if (state === "ready") {
+    pill.textContent = "Phonétique prête";
+    $("engine-status").textContent = "prêt ✓";
+    phonHideTimer = setTimeout(() => { pill.hidden = true; }, 2500);
+  } else if (state === "error") {
+    pill.textContent = "Sans phonétique · réessayer";
+    $("engine-status").textContent = `indisponible (${error}). L'appli marche quand même : rōmaji et vérification à faire à la main.`;
+  }
+});
+$("phon-status").addEventListener("click", () => { if (Jp.state === "error") Jp.retry(); });
+// On attend que la page soit affichée avant de lancer le chargement.
+setTimeout(() => Jp.init().catch(() => {}), 300);
 // Si l'appli reste ouverte après minuit, on rafraîchit les cartes du jour.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !session) renderHome(); });
 

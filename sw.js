@@ -1,8 +1,10 @@
-// Garde l'appli et le dictionnaire japonais en cache pour fonctionner hors connexion.
-const APP_CACHE = "app-v3";
+// Garde l'appli et le dictionnaire japonais en cache pour fonctionner hors connexion,
+// sans jamais laisser la page blanche quand la connexion est lente.
+const APP_CACHE = "app-v5";
 const LIB_CACHE = "libs-v1";
+const NETWORK_TIMEOUT_MS = 3000; // connexion lente : on sert la copie en cache au lieu d'attendre
 const APP_FILES = [
-  "./", "index.html", "style.css", "app.js", "music.js", "jp.js", "srs.js", "manifest.webmanifest",
+  "./", "index.html", "style.css", "app.js", "music.js", "jp.js", "jp-worker.js", "srs.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png",
 ];
 
@@ -11,6 +13,7 @@ self.addEventListener("install", (e) => {
 });
 
 self.addEventListener("activate", (e) => {
+  // Ne supprime que les anciens caches de fichiers ; les données (cartes, chansons) sont ailleurs et ne sont pas touchées.
   e.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== APP_CACHE && k !== LIB_CACHE).map((k) => caches.delete(k))))
@@ -27,25 +30,45 @@ self.addEventListener("fetch", (e) => {
   if (url.hostname === "cdn.jsdelivr.net") {
     e.respondWith(
       caches.open(LIB_CACHE).then(async (cache) => {
-        const hit = await cache.match(req);
+        const hit = await cache.match(req, { ignoreVary: true });
         if (hit) return hit;
-        const res = await fetch(req);
-        if (res.ok) cache.put(req, res.clone());
+        // importScripts() demande les bibliothèques en mode « no-cors » (réponse opaque, impossible à
+        // vérifier) : on les redemande en mode CORS pour pouvoir les garder en cache hors connexion.
+        const res = await fetch(req.mode === "no-cors" ? new Request(req.url, { mode: "cors", credentials: "omit" }) : req);
+        if (res.ok) e.waitUntil(cache.put(req, res.clone()));
         return res;
       })
     );
     return;
   }
 
-  // Fichiers de l'appli : réseau d'abord (pour les mises à jour), cache si hors ligne.
-  if (url.origin === self.location.origin) {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) { const copy = res.clone(); caches.open(APP_CACHE).then((c) => c.put(req, copy)); }
-          return res;
-        })
-        .catch(() => caches.match(req).then((r) => r || caches.match("index.html")))
-    );
-  }
+  // Fichiers de l'appli : réseau d'abord (pour les mises à jour), mais au plus 3 s d'attente
+  // si une copie existe en cache ; hors ligne, la copie en cache.
+  if (url.origin === self.location.origin) e.respondWith(appFile(req, e));
 });
+
+async function appFile(req, event) {
+  const cached = await caches.match(req, { ignoreSearch: true });
+  const network = fetch(req).then((res) => {
+    if (res.ok) {
+      const copy = res.clone();
+      event.waitUntil(caches.open(APP_CACHE).then((c) => c.put(req, copy)));
+    }
+    return res;
+  });
+  const fallback = async () => {
+    if (cached) return cached;
+    if (req.mode === "navigate") {
+      const page = await caches.match("index.html");
+      if (page) return page;
+    }
+    return Response.error();
+  };
+  if (!cached) return network.catch(fallback);
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NETWORK_TIMEOUT_MS));
+  try {
+    return (await Promise.race([network, timeout])) || cached;
+  } catch {
+    return fallback();
+  }
+}

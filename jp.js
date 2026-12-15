@@ -1,85 +1,89 @@
 "use strict";
-/* Moteur japonais : kuromoji (découpe + lectures) et utilitaires de kuroshiro (kana → rōmaji).
-   Tout tourne dans le téléphone ; le dictionnaire (~12 Mo) est téléchargé une fois puis mis en cache. */
+/* Moteur japonais côté page. Le travail lourd (dictionnaire kuromoji, rōmaji) se fait dans
+   jp-worker.js, en arrière-plan : la page reste toujours fluide, même pendant le chargement.
+   Si le chargement échoue, l'appli fonctionne sans phonétique (rōmaji et vérification à la main). */
 
 const Jp = (() => {
-  const DICT = "https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/";
-  let analyzer = null, util = null, ready = null;
+  const TIMEOUT_MS = 120000; // au-delà, on abandonne (connexion trop lente) ; « Réessayer » relance
+  let worker = null, ready = null, state = "idle", lastError = "";
+  let nextId = 1;
+  const pending = new Map();
+  const listeners = new Set();
+
+  function setState(s, err = "") {
+    state = s;
+    lastError = err;
+    listeners.forEach((fn) => { try { fn(state, lastError); } catch {} });
+  }
+
+  function failAll(message) {
+    for (const { reject } of pending.values()) reject(new Error(message));
+    pending.clear();
+  }
+
+  function post(type, text) {
+    return new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      worker.postMessage({ id, type, text });
+    });
+  }
 
   function init() {
-    if (!ready) {
-      ready = (async () => {
-        const K = window.Kuroshiro && (window.Kuroshiro.default || window.Kuroshiro);
-        const A = window.KuromojiAnalyzer && (window.KuromojiAnalyzer.default || window.KuromojiAnalyzer);
-        if (!K || !A) throw new Error("bibliothèques non chargées (connexion ?)");
-        util = K.Util;
-        const a = new A({ dictPath: DICT });
-        await a.init();
-        analyzer = a;
-      })();
-      ready.catch(() => { ready = null; }); // permet de réessayer plus tard
-    }
+    if (ready) return ready;
+    setState("loading");
+    ready = new Promise((resolve, reject) => {
+      try {
+        worker = new Worker("jp-worker.js?v=4");
+      } catch (e) {
+        reject(new Error("arrière-plan non disponible ici"));
+        return;
+      }
+      worker.onmessage = (e) => {
+        const job = pending.get(e.data.id);
+        if (!job) return;
+        pending.delete(e.data.id);
+        if (e.data.error) job.reject(new Error(e.data.error));
+        else job.resolve(e.data.result);
+      };
+      worker.onerror = (e) => {
+        e.preventDefault?.();
+        failAll("erreur du moteur japonais");
+        reject(new Error("erreur du moteur japonais"));
+      };
+      const timer = setTimeout(() => reject(new Error("chargement trop long")), TIMEOUT_MS);
+      post("init").then(
+        () => { clearTimeout(timer); resolve(); },
+        (e) => { clearTimeout(timer); reject(e); }
+      );
+    });
+    ready.then(
+      () => setState("ready"),
+      (e) => {
+        setState("error", e.message);
+        failAll(e.message);
+        if (worker) { worker.terminate(); worker = null; }
+      }
+    );
     return ready;
   }
 
-  async function tokens(text) {
+  function retry() {
+    if (state === "loading" || state === "ready") return ready;
+    ready = null;
+    return init();
+  }
+
+  async function call(type, text) {
+    if (state === "error") throw new Error("phonétique indisponible");
     await init();
-    return analyzer.parse(text.normalize("NFKC"));
+    return post(type, text);
   }
 
-  const PUNCT = { "。": ". ", "、": ", ", "？": "? ", "?": "? ", "！": "! ", "!": "! ", "「": "\"", "」": "\"", "・": " " };
-  const isSymbol = (s) => /^[\s\p{P}\p{S}]+$/u.test(s);
-  const known = (v) => v && v !== "*";
-  const kataToHira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
-
-  /** Japonais → rōmaji Hepburn (voyelles longues avec macron, particules wa/e/o). */
-  async function toRomaji(text) {
-    const toks = await tokens(text);
-    let out = "", prevPos = "", sokuon = false;
-    for (const t of toks) {
-      const s = t.surface_form;
-      if (isSymbol(s)) { out = out.replace(/\s+$/, "") + (PUNCT[s] ?? s); prevPos = "記号"; sokuon = false; continue; }
-      let kana = known(t.pronunciation) ? t.pronunciation : known(t.reading) ? t.reading : s;
-      if (s === "を") kana = "オ";
-      // Un っ en fin de mot (降っ|て) double la consonne du mot suivant : futte, pas futsute.
-      const endsWithSokuon = /[ッっ]$/.test(kana) && kana.length > 1;
-      if (endsWithSokuon) kana = kana.slice(0, -1);
-      let r = util.kanaToRomaji(kana, "hepburn");
-      if (sokuon && /^[bcdfghjkmprstwz]/.test(r)) r = (r.startsWith("ch") ? "t" : r[0]) + r;
-      sokuon = endsWithSokuon;
-      const afterConjugation = ["動詞", "形容詞", "助動詞"].includes(prevPos);
-      const glue =
-        out === "" || /\s$/.test(out) || /"$/.test(out) ||
-        (t.pos === "助動詞" && afterConjugation) ||
-        t.pos_detail_1 === "接尾" ||
-        (t.pos_detail_1 === "非自立" && t.pos !== "動詞") ||
-        (t.pos === "助詞" && t.pos_detail_1 === "接続助詞");
-      out += (glue ? "" : " ") + r;
-      prevPos = t.pos;
-    }
-    return out.replace(/\s+/g, " ").trim();
-  }
-
+  const toRomaji = (text) => call("romaji", text);
+  const toReading = (text) => call("reading", text);
   /** Découpe une ligne en mots : { surface, base (forme du dictionnaire), word (false = ponctuation/espace) }. */
-  async function words(text) {
-    const toks = await tokens(text);
-    return toks.map((t) => ({
-      surface: t.surface_form,
-      base: known(t.basic_form) ? t.basic_form : t.surface_form,
-      pos: t.pos,
-      word: !isSymbol(t.surface_form),
-    }));
-  }
-
-  /** Lecture hiragana et prononciation, sans ponctuation ni espaces (pour comparer). */
-  async function toReading(text) {
-    const toks = await tokens(text);
-    const clean = (s) => kataToHira(s).replace(/[\s\p{P}\p{S}]/gu, "");
-    return {
-      reading: clean(toks.map((t) => (known(t.reading) ? t.reading : t.surface_form)).join("")),
-      pron: clean(toks.map((t) => (known(t.pronunciation) ? t.pronunciation : t.surface_form)).join("")),
-    };
-  }
+  const words = (text) => call("words", text);
 
   function similarity(a, b) {
     if (!a.length && !b.length) return 1;
@@ -99,12 +103,7 @@ const Jp = (() => {
     const [a, b] = await Promise.all([toReading(answer), toReading(expected)]);
     const exact = (a.reading && a.reading === b.reading) || (a.pron && a.pron === b.pron);
     const score = Math.max(similarity(a.reading, b.reading), similarity(a.pron, b.pron));
-    return {
-      result: exact ? "ok" : score >= 0.8 ? "close" : "wrong",
-      score,
-      heard: a.reading,
-      expected: b.reading,
-    };
+    return { result: exact ? "ok" : score >= 0.8 ? "close" : "wrong", score, heard: a.reading, expected: b.reading };
   }
 
   /* ---------- Synthèse vocale (voix japonaise de l'iPhone) ---------- */
@@ -129,5 +128,10 @@ const Jp = (() => {
     return true;
   }
 
-  return { init, toRomaji, toReading, words, compare, similarity, speak };
+  return {
+    init, retry, toRomaji, toReading, words, compare, similarity, speak,
+    get state() { return state; },
+    get error() { return lastError; },
+    onState(fn) { listeners.add(fn); fn(state, lastError); },
+  };
 })();

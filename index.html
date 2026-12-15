@@ -12,7 +12,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Cartes japonais</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header class="top">
@@ -21,6 +21,7 @@
       <div>
         <h1 lang="ja">日本語カード</h1>
         <p class="subtitle">Cartes de japonais</p>
+        <button type="button" class="phon" id="phon-status" hidden></button>
       </div>
     </div>
     <div class="streak" id="streak-badge" title="Jours d'affilée">
@@ -306,11 +307,10 @@
   <div id="petals" aria-hidden="true"></div>
   <div id="toast" role="status"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/kuroshiro@1.2.0/dist/kuroshiro.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/kuroshiro-analyzer-kuromoji@1.1.0/dist/kuroshiro-analyzer-kuromoji.min.js"></script>
-  <script src="jp.js"></script>
-  <script src="srs.js"></script>
-  <script src="app.js"></script>
-  <script src="music.js"></script>
+  <!-- Le dictionnaire japonais est chargé en arrière-plan par jp-worker.js (aucun script externe ici). -->
+  <script src="jp.js?v=4"></script>
+  <script src="srs.js?v=4"></script>
+  <script src="app.js?v=4"></script>
+  <script src="music.js?v=4"></script>
 </body>
 </html>
