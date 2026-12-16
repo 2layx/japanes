@@ -42,7 +42,9 @@ h1 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: .08em; }
 .phon.loading::before { animation: pulse 1s ease-in-out infinite alternate; }
 .phon.ready { color: var(--red); }
 .phon.ready::before { background: var(--red); }
-.phon.error { cursor: pointer; }
+.phon.error { cursor: pointer; color: var(--red); border-color: var(--sakura); background: var(--sakura-light);
+  text-align: left; line-height: 1.35; padding-top: 4px; padding-bottom: 4px; border-radius: 10px; max-width: 62vw; }
+.phon.error::before { flex: none; align-self: flex-start; margin-top: 3px; }
 .phon.error::before { background: var(--muted); }
 @keyframes pulse { from { opacity: .3; transform: scale(.8); } to { opacity: 1; transform: scale(1.1); } }
 .streak {

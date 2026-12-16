@@ -12,7 +12,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Cartes japonais</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <header class="top">
@@ -166,7 +166,7 @@
           <input id="s-artist" type="text" placeholder="ex. 坂本九">
         </label>
         <label>Lien pour l'écouter (YouTube ou Spotify)
-          <input id="s-link" type="text" inputmode="url"placeholder="https://www.youtube.com/watch?v=…" spellcheck="false" autocapitalize="off">
+          <input id="s-link" type="text" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" spellcheck="false" autocapitalize="off">
         </label>
         <label>Paroles japonaises (colle-les ici, une ligne par vers)
           <textarea id="s-lyrics" lang="ja" rows="10" placeholder="Colle les paroles…"></textarea>
@@ -231,6 +231,19 @@
 
     <!-- ======================= RÉGLAGES ======================= -->
     <section id="view-settings" class="view">
+      <form id="limits-form" class="panel" autocomplete="off">
+        <h2>Révision du jour</h2>
+        <p class="small">Limite pour « Commencer ». Les cartes ratées ou difficiles passent en premier ; celles qui dépassent attendent le lendemain.</p>
+        <label>Cartes par jour (maximum)
+          <input id="limit-daily" type="number" inputmode="numeric" min="1" max="500" step="1">
+        </label>
+        <label>Dont nouvelles cartes (maximum)
+          <input id="limit-new" type="number" inputmode="numeric" min="0" max="500" step="1">
+        </label>
+        <div class="buttons"><button type="submit" class="primary">Enregistrer</button></div>
+        <p id="limits-status" class="status"></p>
+      </form>
+
       <form id="settings-form" class="panel" autocomplete="off">
         <h2>Traduction automatique (DeepL)</h2>
         <p class="small">Facultatif : sans clé, l'appli marche normalement et tu tapes la traduction toi-même.</p>
@@ -308,9 +321,9 @@
   <div id="toast" role="status"></div>
 
   <!-- Le dictionnaire japonais est chargé en arrière-plan par jp-worker.js (aucun script externe ici). -->
-  <script src="jp.js?v=5"></script>
-  <script src="srs.js?v=5"></script>
-  <script src="app.js?v=5"></script>
-  <script src="music.js?v=5"></script>
+  <script src="jp.js?v=7"></script>
+  <script src="srs.js?v=7"></script>
+  <script src="app.js?v=7"></script>
+  <script src="music.js?v=7"></script>
 </body>
 </html>

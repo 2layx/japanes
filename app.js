@@ -3,7 +3,7 @@
 /* =====================================================================
    Données (stockées uniquement sur le téléphone, dans localStorage)
    ===================================================================== */
-const KEYS = { cards: "jpc.cards", stats: "jpc.stats", settings: "jpc.settings", prefs: "jpc.prefs", songs: "jpc.songs" };
+const KEYS = { cards: "jpc.cards", stats: "jpc.stats", settings: "jpc.settings", prefs: "jpc.prefs", songs: "jpc.songs", daily: "jpc.daily" };
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
 const store = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const $ = (id) => document.getElementById(id);
@@ -33,6 +33,29 @@ let settings = load(KEYS.settings, { key: "", relay: "" });
 // Relecture tolérante (espaces collés par erreur…) ; ce qui est stocké n'est pas modifié ici.
 settings = { key: cleanKey(settings && settings.key), relay: cleanRelay(settings && settings.relay) };
 let prefs = load(KEYS.prefs, { theme: "", mode: "classique" });
+// Limite de cartes par jour (révision « Commencer »). Réglable dans Réglages.
+const LIMIT_DEFAULTS = { dailyLimit: 20, newLimit: 5 };
+const clampInt = (v, min, max, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
+prefs.dailyLimit = clampInt(prefs.dailyLimit, 1, 500, LIMIT_DEFAULTS.dailyLimit);
+prefs.newLimit = clampInt(prefs.newLimit, 0, 500, LIMIT_DEFAULTS.newLimit);
+
+/* Cartes déjà faites aujourd'hui (pour respecter la limite, même en plusieurs séances). */
+function daily() {
+  let d = load(KEYS.daily, null);
+  if (!d || d.day !== Srs.day()) d = { day: Srs.day(), done: [], newDone: 0 };
+  return d;
+}
+function dailyLeft() {
+  const d = daily();
+  return { left: Math.max(0, prefs.dailyLimit - d.done.length), newLeft: Math.max(0, prefs.newLimit - d.newDone) };
+}
+function markDone(card, wasNew) {
+  const d = daily();
+  if (d.done.includes(card.id)) return;
+  d.done.push(card.id);
+  if (wasNew) d.newDone++;
+  store(KEYS.daily, d);
+}
 
 let songs = load(KEYS.songs, []);
 if (!Array.isArray(songs)) songs = [];
@@ -147,16 +170,22 @@ function renderHome() {
   });
   // Cartes du jour
   const pool = sessionPool(prefs.mode, prefs.theme);
-  const due = pool.filter((c) => Srs.isDue(c.srs));
+  const allDue = pool.filter((c) => Srs.isDue(c.srs));
+  const due = Srs.pickDaily(allDue, dailyLeft());
+  const waiting = allDue.length - due.length;
+  const limitReached = waiting > 0 && dailyLeft().left === 0;
   $("due-count").textContent = due.length;
   $("due-label").textContent = due.length > 1 ? "cartes à réviser aujourd'hui" : "carte à réviser aujourd'hui";
   $("start-btn").disabled = due.length === 0;
-  $("start-btn").textContent = due.length ? `Commencer (${due.length})` : "Tout est révisé pour aujourd'hui ✓";
+  $("start-btn").textContent = due.length ? `Commencer (${due.length})`
+    : limitReached ? "Limite du jour atteinte ✓" : "Tout est révisé pour aujourd'hui ✓";
   $("practice-btn").disabled = pool.length === 0;
   let note = "";
   if (!pool.length) {
     note = prefs.mode === "situation" ? "Aucune carte de ce thème n'a de situation. Ajoute-en une dans Cartes."
       : prefs.mode === "inverse" ? "Aucune carte de ce thème n'a de traduction." : "Aucune carte dans ce thème.";
+  } else if (waiting > 0) {
+    note = `${plural(waiting, "autre carte attend", "autres cartes attendent")} demain (limite : ${prefs.dailyLimit} par jour, dont ${prefs.newLimit} nouvelles).`;
   } else if (!due.length) {
     const next = pool.map((c) => c.srs?.due).filter(Boolean).sort()[0];
     if (next) {
@@ -191,11 +220,8 @@ function startSession(practice) {
       .slice(0, 15)
       .map((x) => x.c);
   } else {
-    // Cartes en retard d'abord, puis les nouvelles.
-    picked = pool.filter((c) => Srs.isDue(c.srs)).sort((a, b) => {
-      if (!a.srs !== !b.srs) return a.srs ? -1 : 1;
-      return (a.srs?.due || "").localeCompare(b.srs?.due || "") || Math.random() - 0.5;
-    });
+    // Dans la limite du jour : cartes ratées, difficiles ou en retard d'abord, un peu de hasard, puis les nouvelles.
+    picked = Srs.pickDaily(pool.filter((c) => Srs.isDue(c.srs)), dailyLeft());
   }
   if (!picked.length) return;
   session = {
@@ -337,6 +363,7 @@ function grade(g) {
     session.rated.add(c.id);
     if (g !== "rate") session.ok++;
     if (!session.practice) {
+      markDone(c, !c.srs || !c.srs.seen);
       c.srs = Srs.review(c.srs, g);
       saveCards();
     }
@@ -660,6 +687,18 @@ function settingsSummary() {
   if (!settings.key && !settings.relay) return ["Enregistré (vide) : l'appli marche sans traduction automatique.", false];
   return [`Enregistré, mais la traduction ne marchera pas encore : ${problem}.`, true];
 }
+$("limit-daily").value = prefs.dailyLimit;
+$("limit-new").value = prefs.newLimit;
+$("limits-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  prefs.dailyLimit = clampInt($("limit-daily").value, 1, 500, LIMIT_DEFAULTS.dailyLimit);
+  prefs.newLimit = clampInt($("limit-new").value, 0, 500, LIMIT_DEFAULTS.newLimit);
+  $("limit-daily").value = prefs.dailyLimit;
+  $("limit-new").value = prefs.newLimit;
+  store(KEYS.prefs, prefs);
+  setStatus($("limits-status"), `Enregistré : ${prefs.dailyLimit} cartes par jour au maximum, dont ${prefs.newLimit} nouvelles.`);
+});
+
 $("settings-form").addEventListener("submit", (e) => {
   e.preventDefault();
   readSettings();
@@ -768,20 +807,24 @@ renderHome();
 updateVoiceStatus();
 // Phonétique : chargée en arrière-plan, l'interface est déjà utilisable.
 let phonHideTimer;
-Jp.onState((state, error) => {
+Jp.onState((state, error, progress) => {
   const pill = $("phon-status");
   clearTimeout(phonHideTimer);
   pill.className = "phon " + state;
   pill.hidden = state === "idle";
+  pill.title = "";
   if (state === "loading") {
-    pill.textContent = "Chargement de la phonétique…";
-    $("engine-status").textContent = "chargement en arrière-plan…";
+    const step = progress ? ` ${progress.loaded}/${progress.total}` : "";
+    pill.textContent = "Chargement de la phonétique…" + step;
+    $("engine-status").textContent = "chargement en arrière-plan…" + step;
   } else if (state === "ready") {
     pill.textContent = "Phonétique prête";
     $("engine-status").textContent = "prêt ✓";
     phonHideTimer = setTimeout(() => { pill.hidden = true; }, 2500);
   } else if (state === "error") {
-    pill.textContent = "Sans phonétique · réessayer";
+    // La vraie raison, directement sous le titre (toucher pour réessayer).
+    pill.textContent = `Phonétique : ${error} · toucher pour réessayer`;
+    pill.title = error;
     $("engine-status").textContent = `indisponible (${error}). L'appli marche quand même : rōmaji et vérification à faire à la main.`;
   }
 });

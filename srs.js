@@ -66,5 +66,28 @@ const Srs = (() => {
     return daysBetween(stats.lastDay, today) <= 1 ? stats.streak : 0;
   }
 
-  return { day, addDays, daysBetween, fresh, review, isDue, level, touchStreak, currentStreak, GRADES };
+  /** Priorité d'une carte due : plus elle est en retard, souvent ratée ou difficile, plus elle passe tôt.
+      Une part de hasard évite de revoir les cartes toujours dans le même ordre. */
+  function priority(state, today = day(), rand = Math.random) {
+    if (!state || !state.seen) return rand() * 3;                      // nouvelle carte
+    const late = Math.max(0, daysBetween(state.due, today));
+    return Math.min(late, 7) + state.lapses * 1.5 + Math.max(0, 2.5 - state.ef) * 4 +
+      (state.last === "rate" ? 3 : 0) + rand() * 3;
+  }
+
+  /** Choisit les cartes de la séance du jour, dans la limite restante.
+      Les nouvelles cartes ont leur propre plafond ; les révisions remplissent le reste, les plus fragiles d'abord. */
+  function pickDaily(due, { left, newLeft }, today = day(), rand = Math.random) {
+    const score = (c) => ({ c, p: priority(c.srs, today, rand) });
+    const byPrio = (a, b) => b.p - a.p;
+    const seen = due.filter((c) => c.srs && c.srs.seen).map(score).sort(byPrio);
+    const fresh = due.filter((c) => !c.srs || !c.srs.seen).map(score).sort(byPrio);
+    // Les nouvelles cartes gardent leur place (ce que tu viens d'apprendre), le reste va aux révisions.
+    const news = fresh.slice(0, Math.max(0, Math.min(newLeft, left)));
+    const reviews = seen.slice(0, Math.max(0, left - news.length));
+    // Ordre final mélangé : les cartes difficiles ont tendance à venir tôt, sans ordre fixe.
+    return [...reviews, ...news].map((x) => ({ c: x.c, k: x.p + rand() * 4 })).sort((a, b) => b.k - a.k).map((x) => x.c);
+  }
+
+  return { day, addDays, daysBetween, fresh, review, isDue, level, touchStreak, currentStreak, priority, pickDaily, GRADES };
 })();

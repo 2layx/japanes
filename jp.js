@@ -5,7 +5,7 @@
 
 const Jp = (() => {
   const TIMEOUT_MS = 120000; // au-delà, on abandonne (connexion trop lente) ; « Réessayer » relance
-  let worker = null, ready = null, state = "idle", lastError = "";
+  let worker = null, ready = null, state = "idle", lastError = "", progress = null;
   let nextId = 1;
   const pending = new Map();
   const listeners = new Set();
@@ -13,7 +13,8 @@ const Jp = (() => {
   function setState(s, err = "") {
     state = s;
     lastError = err;
-    listeners.forEach((fn) => { try { fn(state, lastError); } catch {} });
+    if (s !== "loading") progress = null;
+    listeners.forEach((fn) => { try { fn(state, lastError, progress); } catch {} });
   }
 
   function failAll(message) {
@@ -34,12 +35,13 @@ const Jp = (() => {
     setState("loading");
     ready = new Promise((resolve, reject) => {
       try {
-        worker = new Worker("jp-worker.js?v=4");
+        worker = new Worker("jp-worker.js?v=6");
       } catch (e) {
-        reject(new Error("arrière-plan non disponible ici"));
+        reject(new Error("calcul en arrière-plan impossible ici (" + (e.message || e.name) + ")"));
         return;
       }
       worker.onmessage = (e) => {
+        if (e.data.progress) { progress = e.data.progress; setState("loading"); return; }
         const job = pending.get(e.data.id);
         if (!job) return;
         pending.delete(e.data.id);
@@ -48,8 +50,12 @@ const Jp = (() => {
       };
       worker.onerror = (e) => {
         e.preventDefault?.();
-        failAll("erreur du moteur japonais");
-        reject(new Error("erreur du moteur japonais"));
+        // Raison réelle : message d'erreur, ou fichier jp-worker.js introuvable.
+        const why = e.message
+          ? `${e.message.replace(/^Uncaught (Error: )?/, "")}${e.lineno ? ` (ligne ${e.lineno})` : ""}`
+          : "jp-worker.js introuvable ou illisible";
+        failAll(why);
+        reject(new Error(why));
       };
       const timer = setTimeout(() => reject(new Error("chargement trop long")), TIMEOUT_MS);
       post("init").then(
@@ -132,6 +138,6 @@ const Jp = (() => {
     init, retry, toRomaji, toReading, words, compare, similarity, speak,
     get state() { return state; },
     get error() { return lastError; },
-    onState(fn) { listeners.add(fn); fn(state, lastError); },
+    onState(fn) { listeners.add(fn); fn(state, lastError, progress); },
   };
 })();
