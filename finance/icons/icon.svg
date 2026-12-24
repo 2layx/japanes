@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#08140d"/>
+  <!-- lingot d'or : dessus, face, côté -->
+  <g transform="translate(-23 -14)">
+  <path d="M170 176 L388 176 L416 224 L142 224 Z" fill="#ffe08a"/>
+  <path d="M142 224 L416 224 L456 344 L102 344 Z" fill="#ecbf4e"/>
+  <path d="M184 262 L374 262 L390 310 L168 310 Z" fill="#b98529"/>
+  <path d="M102 366 L456 366" stroke="#2fc977" stroke-width="16" stroke-linecap="round"/>
+  </g>
+</svg>
