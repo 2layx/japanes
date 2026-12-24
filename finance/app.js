@@ -138,7 +138,7 @@ function lineOf(t) {
   if (t.type === "move") { title = `${Money.envName(t.from)} vers ${Money.envName(t.to)}`; sub = t.note || "Déplacement"; amt = f(t.amount); ic = "move"; }
   else if (t.type === "in") {
     const s = SOURCES.find((x) => x.id === t.src) || { name: "Rentrée", id: "tag" };
-    title = t.project ? `Retour de ${t.project}` : t.note || s.name; ic = t.project ? "grow" : s.id; cls = " plus";
+    title = t.start ? "Épargne de départ" : t.project ? `Retour de ${t.project}` : t.note || s.name; ic = t.start ? "ingot" : t.project ? "grow" : s.id; cls = " plus";
     sub = t.split ? "Réparti dans tes enveloppes" : Money.envName(t.env); amt = f(t.amount, { sign: true });
   } else { const c = cat(t.cat); title = t.project || t.note || c.name; sub = (t.project || t.note ? c.name + ", " : "") + Money.envName(t.env); amt = f(-t.amount); ic = P[c.id] ? c.id : "tag"; }
   return `<li><button class="line" data-do="edit" data-id="${t.id}"><i class="ic">${icon(ic)}</i><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="amt${cls}">${amt}</span></button></li>`;
@@ -156,7 +156,7 @@ function drawSave() {
   const bought = (g) => g.tx && db.tx.some((t) => t.id === g.tx);
   const goals = mine(db.goals), open = Money.fillGoals(goals.filter((g) => !bought(g)), b.gros), done = goals.filter(bought);
   let need = 0;
-  let h = `<h1>Épargne</h1><section><div class="head"><h2 class="h">Gros achats</h2><b class="gold">${f(b.gros)}</b></div>`;
+  let h = `<h1>Épargne</h1>${all.some((t) => t.start) ? "" : `<section class="note"><p><b>Tu avais déjà de l'argent de côté ?</b> Ajoute-le directement dans tes épargnes, sans le répartir.</p><div class="row"><button class="btn" data-do="start">Ajouter mon épargne</button></div></section>`}<section><div class="head"><h2 class="h">Gros achats</h2><b class="gold">${f(b.gros)}</b></div>`;
   h += open.length ? open.map((g) => {
     need += g.target - g.have; const full = g.have >= g.target, n = pace > 0 ? Math.ceil(need / pace) : 0;
     return `<div class="goal"><div class="top"><button class="link name" data-do="goal" data-id="${g.id}">${esc(g.name)}</button><span>${f(g.have)} sur ${f(g.target)}</span></div>
@@ -284,6 +284,15 @@ function openInvest(type, n = 0) {
       spend({ cat: "grow", env: "entreprise", project: p, amount: a });
     });
 }
+function openStart() {
+  const ids = Money.ENV.filter((e) => e.saving), sign = Money.CUR[wallet().cur].sign;
+  form("Mon épargne de départ", `<p class="dim">Ce que tu avais avant d'utiliser l'appli. Laisse vide ce qui ne te concerne pas.</p>` + ids.map((e) => field(`${e.name} (${sign})`, "s-" + e.id, 'inputmode="decimal" autocomplete="off"')).join(""), "Ajouter", () => {
+    const list = ids.map((e) => [e.id, Money.parse(val("s-" + e.id), wallet().cur)]).filter(([, n]) => n > 0);
+    if (!list.length) return fail("Entre au moins un montant.");
+    const done = list.map(([env, amount]) => add({ type: "in", env, amount, start: true }).id);
+    close(); draw(); toast(`${f(list.reduce((s, [, n]) => s + n, 0))} ajoutés à ton épargne.`, () => { db.tx = db.tx.filter((t) => !done.includes(t.id)); save(); draw(); });
+  });
+}
 function openMove(from = "utile") {
   const b = Money.balances(txs()), src = Money.ENV.filter((e) => e.id !== "entreprise");
   form("Déplacer de l'argent", amountField(0) + choose("Depuis", "f-from", src.map((e) => [e.id, `${e.name} (${f(b[e.id])})`]), from) + choose("Vers", "f-to", Money.ENV.map((e) => [e.id, e.name]), from === "plaisir" ? "utile" : "plaisir")
@@ -348,7 +357,7 @@ async function importData(file) {
 /* ---------- Actions ---------- */
 const act = {
   close, in: () => openPad("in"), out: () => openPad("out"), kind: (d) => { pad.kind = d.k; drawPad(); }, key: (d) => key(d.k), pick: (d) => pick(d.id),
-  move: (d) => openMove(d.from), invest: () => openInvest("out"), back: () => openInvest("in"), goal: (d) => openGoal(d.id), sub: (d) => openSub(d.id), cat: openCat, edit: (d) => openEdit(d.id),
+  move: (d) => openMove(d.from), start: openStart, invest: () => openInvest("out"), back: () => openInvest("in"), goal: (d) => openGoal(d.id), sub: (d) => openSub(d.id), cat: openCat, edit: (d) => openEdit(d.id),
   del: (d) => { close(); remove(d.id); },
   sweep: () => {
     const p = Money.shift(today().slice(0, 7), -1), end = Money.lastDay(p), n = Math.min(Money.balances(txs(), end).utile, Money.balances(txs()).utile); if (n <= 0) return;

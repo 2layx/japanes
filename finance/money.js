@@ -64,7 +64,7 @@ const Money = (() => {
   function month(txs, m) {
     const r = { income: 0, spent: 0, saved: 0, invested: 0, returned: 0, byCat: {}, count: 0 };
     for (const t of txs) {
-      if (t.date.slice(0, 7) !== m) continue;
+      if (t.date.slice(0, 7) !== m || t.start) continue; // l'épargne d'avant l'appli n'est pas une rentrée du mois
       r.count++;
       if (t.type === "in") {
         if (t.project) { r.returned += t.amount; continue; }
