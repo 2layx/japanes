@@ -307,3 +307,6 @@ a.listen { background: var(--red); border-color: var(--red); color: #fff; font-w
   .flip-inner { transition: none; }
   .petal { display: none; }
 }
+
+/* Deux tapes rapides ne zooment plus. */
+* { touch-action: manipulation; }

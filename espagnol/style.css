@@ -296,3 +296,6 @@ a.listen { background: var(--red); border-color: var(--red); color: #fff; font-w
 
 .guide { margin: 0 0 12px; padding-left: 18px; line-height: 1.5; }
 .guide b { color: var(--red); }
+
+/* Deux tapes rapides ne zooment plus. */
+* { touch-action: manipulation; }
